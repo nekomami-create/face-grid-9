@@ -5,7 +5,7 @@ import { normalize, place } from './image.js';
 const $ = (s) => document.querySelector(s);
 
 // 保存する状態。cells[i] = { name, ids: [画像ID...], idx: 表示中の候補 }
-const state = { cells: [], showNames: true };
+const state = { cells: [], showNames: true, mosaic: false, mosaicStrength: 3 };
 // 画像ID → { blob, w, h, z, ox, oy, url }
 const images = new Map();
 
@@ -42,6 +42,9 @@ async function load() {
   if (state.cells.length === 9) showMain();
   else showSetup();
   $('#show-names').checked = state.showNames;
+  $('#mosaic').checked = state.mosaic;
+  $('#mosaic-strength').value = String(state.mosaicStrength);
+  syncMosaicUi();
   await checkInbox();
 }
 
@@ -727,13 +730,19 @@ async function renderExport() {
       const rec = images.get(id);
       const bmp = await createImageBitmap(rec.blob);
       const p = place(rec);
-      ctx.drawImage(bmp, x + p.dx * cs, y + p.dy * cs, p.dw * cs, p.dh * cs);
+      if (state.mosaic) {
+        drawMosaic(ctx, bmp, p, x, y, cs, state.mosaicStrength);
+      } else {
+        ctx.drawImage(bmp, x + p.dx * cs, y + p.dy * cs, p.dw * cs, p.dh * cs);
+      }
       bmp.close?.();
     } else {
       ctx.fillStyle = '#e5e5e5';
       ctx.fillRect(x, y, cs, cs);
     }
-    if (state.showNames && c.name) {
+    if (state.mosaic && c.name) {
+      drawBigName(ctx, c.name, x, y, cs);
+    } else if (state.showNames && c.name) {
       const g = ctx.createLinearGradient(0, y + cs * 0.7, 0, y + cs);
       g.addColorStop(0, 'rgba(0,0,0,0)');
       g.addColorStop(1, 'rgba(0,0,0,0.65)');
@@ -756,6 +765,83 @@ async function renderExport() {
   }
   return new Promise((r) => canvas.toBlob(r, 'image/png'));
 }
+
+// 写真をいったん粗い解像度に縮めてから引き伸ばし、ブロック状にする。
+// strength 1〜10 で、ブロックの大きさがマス幅の 1/90〜1/12 になる
+function drawMosaic(ctx, bmp, p, x, y, cs, strength) {
+  const blocks = Math.round(90 - (strength - 1) * (78 / 9));
+  const cell = document.createElement('canvas');
+  cell.width = cell.height = Math.round(cs);
+  const cctx = cell.getContext('2d');
+  cctx.drawImage(bmp, p.dx * cs, p.dy * cs, p.dw * cs, p.dh * cs);
+  const small = document.createElement('canvas');
+  small.width = small.height = blocks;
+  small.getContext('2d').drawImage(cell, 0, 0, blocks, blocks);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(small, x, y, cs, cs);
+  ctx.restore();
+  // 名前が読みやすいよう少しだけ暗くする
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(x, y, cs, cs);
+}
+
+// マスの中央に、縁取り付きの大きな名前を置く。（ ）の部分は2行目に小さく
+function drawBigName(ctx, name, x, y, cs) {
+  const m = name.match(/^(.+?)\s*[（(](.+)[）)]\s*$/);
+  const lines = m ? [m[1], `（${m[2]}）`] : [name];
+  const sizes = m ? [cs * 0.17, cs * 0.09] : [cs * 0.17];
+  const maxW = cs * 0.88;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  const fitted = lines.map((text, k) => {
+    let size = sizes[k];
+    ctx.font = `900 ${size}px system-ui, sans-serif`;
+    const w = ctx.measureText(text).width;
+    if (w > maxW) size *= maxW / w;
+    return { text, size };
+  });
+  const gapY = cs * 0.03;
+  const total = fitted.reduce((s, f) => s + f.size, 0) + gapY * (fitted.length - 1);
+  let cy = y + cs / 2 - total / 2;
+  for (const { text, size } of fitted) {
+    ctx.font = `900 ${size}px system-ui, sans-serif`;
+    const ty = cy + size / 2;
+    ctx.lineWidth = Math.max(3, size * 0.16);
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.strokeText(text, x + cs / 2, ty);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(text, x + cs / 2, ty);
+    cy += size + gapY;
+  }
+  ctx.restore();
+}
+
+// モザイク中は名前を必ず大きく入れるので、通常の名前のチェックは使えなくする
+function syncMosaicUi() {
+  $('#mosaic-level').hidden = !state.mosaic;
+  $('#show-names').disabled = state.mosaic;
+  $('#show-names').closest('label').classList.toggle('disabled', state.mosaic);
+}
+
+$('#mosaic').addEventListener('change', async (e) => {
+  state.mosaic = e.target.checked;
+  syncMosaicUi();
+  saveState();
+  await refreshExport();
+});
+
+let strengthTimer;
+$('#mosaic-strength').addEventListener('input', (e) => {
+  state.mosaicStrength = Number(e.target.value);
+  clearTimeout(strengthTimer);
+  strengthTimer = setTimeout(() => {
+    saveState();
+    refreshExport();
+  }, 120);
+});
 
 let exportBlob;
 async function refreshExport() {

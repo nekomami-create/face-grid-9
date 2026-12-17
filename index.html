@@ -55,7 +55,15 @@
 
     <dialog id="export-dialog">
       <img id="export-preview" alt="書き出しプレビュー" />
-      <label class="check"><input id="show-names" type="checkbox" checked /> 名前を入れる</label>
+      <div class="opts">
+        <label class="check"><input id="show-names" type="checkbox" checked /> 名前を入れる</label>
+        <label class="check"><input id="mosaic" type="checkbox" /> モザイクを掛ける</label>
+      </div>
+      <label class="mosaic-level" id="mosaic-level" hidden>
+        <span>うすい</span>
+        <input id="mosaic-strength" type="range" min="1" max="10" step="1" value="3" aria-label="モザイクの強さ" />
+        <span>こい</span>
+      </label>
       <label class="field">ファイル名
         <span><input id="file-name" type="text" spellcheck="false" /><em>.png</em></span>
       </label>
