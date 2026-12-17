@@ -311,12 +311,15 @@ $('#file').addEventListener('change', async (e) => {
 // ---------- ガイド ----------
 
 const filled = (c) => c.ids.length > 0;
+// 名前が空で画像もないマスは、使わないマスとして数えない
+const needed = (c) => Boolean(c.name) || filled(c);
 
 // 選択中のマスの次から順に、まだ画像がないマスを探す
 function nextEmpty(from) {
   for (let k = 1; k <= 9; k++) {
     const j = (from + k) % 9;
-    if (!filled(state.cells[j])) return j;
+    const c = state.cells[j];
+    if (needed(c) && !filled(c)) return j;
   }
   return -1;
 }
@@ -325,6 +328,7 @@ function updateGuide() {
   const head = $('#guide-head');
   const steps = [...document.querySelectorAll('#steps li')];
   const done = state.cells.filter(filled).length;
+  const total = state.cells.filter(needed).length;
   if (selected < 0) {
     head.textContent = 'マスをタップして選んでください';
     steps.forEach((li) => li.classList.remove('done', 'current'));
@@ -335,7 +339,7 @@ function updateGuide() {
   const who = document.createElement('b');
   who.textContent = `${selected + 1}人目　${c.name || '（名前なし）'}`;
   const count = document.createElement('span');
-  count.textContent = `${done} / 9 人そろった`;
+  count.textContent = `${done} / ${total} 人そろった`;
   head.append(who, count);
 
   const has = filled(c);
@@ -359,7 +363,7 @@ function updateGuide() {
   const nextBtn = $('#steps [data-act="next"]');
   if (n < 0) {
     $('#next-title').textContent = '書き出す';
-    $('#next-desc').textContent = '9人そろいました。1枚の画像にまとめます';
+    $('#next-desc').textContent = `${total}人そろいました。1枚の画像にまとめます`;
     nextBtn.textContent = '書き出し';
   } else {
     $('#next-title').textContent = '次の人へ';
@@ -759,30 +763,72 @@ async function refreshExport() {
   const prev = $('#export-preview');
   if (prev.src) URL.revokeObjectURL(prev.src);
   prev.src = URL.createObjectURL(exportBlob);
-  const file = new File([exportBlob], '9ninerabe.png', { type: 'image/png' });
-  $('#share').hidden = !navigator.canShare?.({ files: [file] });
+  const file = new File([exportBlob], 'x.png', { type: 'image/png' });
+  const canShare = Boolean(navigator.canShare?.({ files: [file] }));
+  $('#share').hidden = !canShare;
+  $('#dl').textContent = canPickSave ? '保存先を選んで保存' : 'ダウンロード';
+  $('#save-hint').textContent = canPickSave
+    ? '保存するときに、フォルダとファイル名を選べます'
+    : canShare
+      ? '保存先を選ぶときは「共有」から「ファイルに保存」や Google ドライブ、写真アプリを選んでください。「ダウンロード」はいつものダウンロードフォルダに入ります'
+      : '「ダウンロード」はいつものダウンロードフォルダに入ります。ブラウザの設定で「保存前に保存場所を確認する」をオンにすると、毎回選べます';
+}
+
+// 保存先を選ぶ画面を出せるブラウザか（PC の Chrome や Edge など）
+const canPickSave = 'showSaveFilePicker' in window;
+
+function today() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+}
+
+function fileName() {
+  const raw = $('#file-name').value.trim().replace(/\.png$/i, '');
+  const safe = raw.replace(/[\\/:*?"<>|]/g, '_') || `9人選べ_${today()}`;
+  return safe + '.png';
+}
+
+function download(name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(exportBlob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 async function openExport() {
   endCrop();
   await refreshExport();
+  if (!$('#file-name').value) $('#file-name').value = `9人選べ_${today()}`;
   $('#export-dialog').showModal();
 }
-$('#export').addEventListener('click', openExport);
 $('#show-names').addEventListener('change', async (e) => {
   state.showNames = e.target.checked;
   saveState();
   await refreshExport();
 });
-$('#dl').addEventListener('click', () => {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(exportBlob);
-  a.download = '9ninerabe.png';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+$('#dl').addEventListener('click', async () => {
+  const name = fileName();
+  if (!canPickSave) return download(name);
+  try {
+    const handle = await window.showSaveFilePicker({
+      id: 'nine-export',
+      suggestedName: name,
+      startIn: 'pictures',
+      types: [{ description: 'PNG 画像', accept: { 'image/png': ['.png'] } }],
+    });
+    const w = await handle.createWritable();
+    await w.write(exportBlob);
+    await w.close();
+    toast(`${handle.name} を保存しました`);
+  } catch (e) {
+    if (e.name === 'AbortError') return; // 保存先の画面で取り消した
+    download(name);
+  }
 });
 $('#share').addEventListener('click', async () => {
-  const file = new File([exportBlob], '9ninerabe.png', { type: 'image/png' });
+  const file = new File([exportBlob], fileName(), { type: 'image/png' });
   try {
     await navigator.share({ files: [file] });
   } catch {
@@ -816,6 +862,9 @@ function hideBanner() {
 let toastTimer;
 function toast(msg) {
   const t = $('#toast');
+  // 書き出し画面を開いているときは、その上に出す
+  const dialog = $('#export-dialog');
+  (dialog.open ? dialog : document.body).append(t);
   t.textContent = msg;
   t.hidden = false;
   clearTimeout(toastTimer);

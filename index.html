@@ -21,8 +21,7 @@
       <header>
         <h1>9人選べ</h1>
         <div class="spacer"></div>
-        <button id="edit-names">名前</button>
-        <button id="export" class="primary">書き出し</button>
+        <button id="edit-names">メンバーを入れ替える</button>
       </header>
       <div id="banner" hidden></div>
       <div id="grid"></div>
@@ -57,11 +56,15 @@
     <dialog id="export-dialog">
       <img id="export-preview" alt="書き出しプレビュー" />
       <label class="check"><input id="show-names" type="checkbox" checked /> 名前を入れる</label>
+      <label class="field">ファイル名
+        <span><input id="file-name" type="text" spellcheck="false" /><em>.png</em></span>
+      </label>
       <div class="row">
-        <button id="dl" class="primary">保存</button>
+        <button id="dl" class="primary">保存先を選んで保存</button>
         <button id="share">共有</button>
-        <button id="close-export">閉じる</button>
       </div>
+      <p id="save-hint"></p>
+      <div class="row"><button id="close-export">閉じる</button></div>
     </dialog>
 
     <div id="toast" hidden></div>
