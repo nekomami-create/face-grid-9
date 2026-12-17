@@ -766,7 +766,7 @@ async function renderExport() {
   return new Promise((r) => canvas.toBlob(r, 'image/png'));
 }
 
-// 写真をいったん粗い解像度に縮めてから引き伸ばし、ブロック状にする。
+// 写真をいったん粗い解像度に縮めてから、なめらかに引き伸ばす。
 // strength 1〜10 で、ブロックの大きさがマス幅の 1/90〜1/12 になる
 function drawMosaic(ctx, bmp, p, x, y, cs, strength) {
   const blocks = Math.round(90 - (strength - 1) * (78 / 9));
@@ -774,12 +774,21 @@ function drawMosaic(ctx, bmp, p, x, y, cs, strength) {
   cell.width = cell.height = Math.round(cs);
   const cctx = cell.getContext('2d');
   cctx.drawImage(bmp, p.dx * cs, p.dy * cs, p.dw * cs, p.dh * cs);
-  const small = document.createElement('canvas');
-  small.width = small.height = blocks;
-  small.getContext('2d').drawImage(cell, 0, 0, blocks, blocks);
+  let step = document.createElement('canvas');
+  step.width = step.height = blocks;
+  step.getContext('2d').drawImage(cell, 0, 0, blocks, blocks);
+  // 2倍ずつなめらかに引き伸ばして、ブロックの境界をぼかす
+  while (step.width * 2 < cs) {
+    const next = document.createElement('canvas');
+    next.width = next.height = step.width * 2;
+    const nctx = next.getContext('2d');
+    nctx.imageSmoothingQuality = 'high';
+    nctx.drawImage(step, 0, 0, next.width, next.height);
+    step = next;
+  }
   ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(small, x, y, cs, cs);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(step, x, y, cs, cs);
   ctx.restore();
   // 名前が読みやすいよう少しだけ暗くする
   ctx.fillStyle = 'rgba(0,0,0,0.18)';
