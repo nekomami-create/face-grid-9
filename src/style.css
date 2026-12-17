@@ -31,18 +31,30 @@ button.primary { background: #e94b6a; border-color: #e94b6a; color: #fff; }
 
 /* 名前入力 */
 #setup .lead { color: #aaa; font-size: 14px; }
-#names {
-  width: 100%;
+#name-list { margin: 0 0 12px; padding: 0; list-style: none; counter-reset: n; display: grid; gap: 6px; }
+#name-list li { counter-increment: n; display: flex; align-items: center; gap: 8px; }
+#name-list li::before {
+  content: counter(n);
+  flex: 0 0 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #333;
+  font-size: 13px;
+  font-weight: 700;
+}
+#name-list input {
+  flex: 1;
   font: inherit;
   font-size: 16px;
-  line-height: 1.6;
   padding: 10px;
   color: #eee;
   background: #1c1c1c;
   border: 1px solid #333;
   border-radius: 8px;
-  margin-bottom: 12px;
 }
+#name-list input:focus { outline: none; border-color: #e94b6a; }
 #start { width: 100%; padding: 12px; font-size: 16px; }
 
 /* ヘッダー */
@@ -80,7 +92,24 @@ header .spacer { flex: 1; }
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 0.18s ease;
 }
+
+/* 長押しで持ち上げたマス */
+.cell.lifted { opacity: 0; }
+.cell.drop-target { z-index: 2; }
+.cell.drop-target::after { content: ''; position: absolute; inset: 0; border: 3px solid #ffd23f; pointer-events: none; }
+.ghost {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+  transform: scale(1.08);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+  outline: 3px solid #e94b6a;
+  border-radius: 4px;
+}
+.ghost.dropping { transition: left 0.15s ease, top 0.15s ease, transform 0.15s ease; transform: scale(1); }
 .cell.selected { outline: 3px solid #e94b6a; outline-offset: -3px; z-index: 1; }
 .cell.selected::after {
   content: '';
@@ -200,8 +229,9 @@ header .spacer { flex: 1; }
 #steps .btns { display: flex; flex-direction: column; gap: 4px; }
 #steps .btns button { min-width: 84px; padding: 9px 10px; }
 
-#guide .extra { display: flex; gap: 6px; margin-top: 8px; }
-#guide .extra button { flex: 1; font-size: 12px; padding: 8px; color: #aaa; background: transparent; }
+#guide .extra { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+#guide .extra p { flex: 1; margin: 0; font-size: 11px; color: #888; }
+#guide .extra button { font-size: 12px; padding: 8px 10px; color: #aaa; background: transparent; }
 
 /* 位置調整のスライダー */
 #banner { flex-wrap: wrap; }

@@ -12,9 +12,8 @@
   <body>
     <section id="setup" hidden>
       <h1>9人選べ</h1>
-      <p class="lead">9人の名前を1行に1人ずつ入れてください。</p>
-      <textarea id="names" rows="9" spellcheck="false"
-        placeholder="ジン・ティエン&#10;桃月なしこ&#10;秋元真夏&#10;美雨（ファントムシータ）&#10;平田由香&#10;吉高由里子&#10;吉岡里帆&#10;小松菜奈&#10;立野沙紀"></textarea>
+      <p class="lead">選ぶ9人の名前を入れてください。改行区切りのリストを1つ目の枠に貼り付けると、まとめて入ります。</p>
+      <ol id="name-list"></ol>
       <button id="start" class="primary">グリッドを作る</button>
     </section>
 
@@ -48,7 +47,7 @@
           </li>
         </ol>
         <div class="extra">
-          <button data-act="swap">マスを入れ替え</button>
+          <p>マスを長押しして動かすと、並びを入れ替えられます</p>
           <button data-act="remove">この画像を削除</button>
         </div>
       </section>

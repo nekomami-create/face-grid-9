@@ -10,7 +10,7 @@ const state = { cells: [], showNames: true };
 const images = new Map();
 
 let selected = -1;
-let mode = null; // 'swap' | 'inbox' | null
+let mode = null; // 'inbox' | null
 let cropping = -1;
 // ガイド用。探すを押したマスと、位置調整を済ませたマス（名前で覚える）
 const searched = new Set();
@@ -49,17 +49,42 @@ const clampIdx = (c, idx) => Math.max(0, Math.min(idx, c.ids.length - 1));
 
 // ---------- 名前入力 ----------
 
+const nameInputs = Array.from({ length: 9 }, (_, i) => {
+  const li = document.createElement('li');
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.enterKeyHint = i < 8 ? 'next' : 'done';
+  input.placeholder = "名前";
+  input.setAttribute('aria-label', `${i + 1}人目の名前`);
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    if (i < 8) nameInputs[i + 1].focus();
+    else $('#start').click();
+  });
+  // 改行区切りのリストを貼り付けたら、この枠から順に振り分ける
+  input.addEventListener('paste', (e) => {
+    const lines = e.clipboardData.getData('text').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (lines.length < 2) return;
+    e.preventDefault();
+    lines.slice(0, 9 - i).forEach((name, k) => (nameInputs[i + k].value = name));
+  });
+  li.append(input);
+  $('#name-list').append(li);
+  return input;
+});
+
 function showSetup() {
   $('#setup').hidden = false;
   $('#main').hidden = true;
-  $('#names').value = state.cells.map((c) => c.name).join('\n');
+  nameInputs.forEach((input, i) => (input.value = state.cells[i]?.name ?? ''));
 }
 
 $('#start').addEventListener('click', () => {
-  const names = $('#names').value.split('\n').map((s) => s.trim()).filter(Boolean);
-  if (!names.length) return toast('名前を入れてください');
+  const names = nameInputs.map((input) => input.value.trim());
+  if (!names.some(Boolean)) return toast('名前を1人以上入れてください');
   state.cells = Array.from({ length: 9 }, (_, i) => ({
-    name: names[i] ?? '',
+    name: names[i],
     ids: state.cells[i]?.ids ?? [],
     idx: state.cells[i]?.idx ?? 0,
   }));
@@ -176,6 +201,7 @@ function renderCell(c, i) {
   el.addEventListener('dragover', (e) => e.preventDefault());
   el.addEventListener('drop', (e) => onDrop(e, i));
   attachCropHandlers(el, i);
+  attachDragHandlers(el, i);
   return el;
 }
 
@@ -189,18 +215,6 @@ function select(i) {
 
 async function onCellTap(i) {
   if (cropping >= 0) return;
-  if (mode === 'swap') {
-    setMode(null);
-    if (selected >= 0 && selected !== i) {
-      const cells = state.cells;
-      [cells[selected], cells[i]] = [cells[i], cells[selected]];
-      saveState();
-      selected = i;
-      renderGrid();
-      updateGuide();
-    }
-    return;
-  }
   if (mode === 'inbox') {
     setMode(null);
     select(i);
@@ -388,9 +402,6 @@ $('#guide').addEventListener('click', async (e) => {
       cellEl(n).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       break;
     }
-    case 'swap':
-      setMode('swap');
-      break;
     case 'remove': {
       if (!c.ids.length) return toast('消す画像がありません');
       if (!confirm('表示中の画像を候補から外しますか？')) return;
@@ -409,11 +420,134 @@ $('#guide').addEventListener('click', async (e) => {
 
 function setMode(m) {
   mode = m;
-  if (m === 'swap') {
-    showBanner('入れ替え先のマスをタップしてください', [['やめる', () => setMode(null)]]);
-  } else if (!m) {
-    hideBanner();
+  if (!m) hideBanner();
+}
+
+// ---------- 長押しドラッグでマスを入れ替え ----------
+
+const LONG_PRESS_MS = 350;
+let drag = null; // { from, ghost, offX, offY, over, rects }
+
+function attachDragHandlers(el, i) {
+  let timer = null;
+  let start = null;
+
+  const cancelWait = () => {
+    clearTimeout(timer);
+    timer = null;
+    start = null;
+  };
+
+  el.addEventListener('pointerdown', (e) => {
+    if (cropping >= 0 || drag || e.button > 0) return;
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    if (e.pointerType === 'mouse') return; // マウスは少し動かした時点で始める
+    timer = setTimeout(() => {
+      timer = null;
+      beginDrag(i, el, start);
+    }, LONG_PRESS_MS);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!start || e.pointerId !== start.id || drag) return;
+    const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+    if (e.pointerType === 'mouse' && e.buttons === 1 && moved > 6) {
+      beginDrag(i, el, start);
+    } else if (e.pointerType !== 'mouse' && moved > 10) {
+      cancelWait(); // フリックで候補を切り替える動き
+    }
+  });
+  el.addEventListener('pointerup', cancelWait);
+  el.addEventListener('pointercancel', () => {
+    if (!drag) cancelWait();
+  });
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+function beginDrag(from, el, start) {
+  if (cropping >= 0) return;
+  select(from);
+  const rect = el.getBoundingClientRect();
+  const ghost = el.cloneNode(true);
+  ghost.classList.add('ghost');
+  ghost.classList.remove('selected');
+  Object.assign(ghost.style, {
+    left: rect.left + 'px',
+    top: rect.top + 'px',
+    width: rect.width + 'px',
+    height: rect.height + 'px',
+  });
+  document.body.append(ghost);
+  // クローンはスクロール位置を引き継がないので合わせる
+  const t = ghost.querySelector('.track');
+  t.scrollLeft = el.querySelector('.track').scrollLeft;
+  el.classList.add('lifted');
+  navigator.vibrate?.(15);
+  const rects = [...document.querySelectorAll('#grid .cell')].map((c) => c.getBoundingClientRect());
+  drag = { from, ghost, offX: start.x - rect.left, offY: start.y - rect.top, over: from, rects, pointerId: start.id };
+  window.addEventListener('pointermove', onDragMove);
+  window.addEventListener('pointerup', onDragEnd);
+  window.addEventListener('pointercancel', onDragEnd);
+}
+
+// 指でつかんでいる間はページを縦スクロールさせない
+document.addEventListener(
+  'touchmove',
+  (e) => {
+    if (drag) e.preventDefault();
+  },
+  { passive: false },
+);
+
+function cellIndexAt(x, y) {
+  return drag.rects.findIndex((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+}
+
+function onDragMove(e) {
+  if (!drag || e.pointerId !== drag.pointerId) return;
+  drag.ghost.style.left = e.clientX - drag.offX + 'px';
+  drag.ghost.style.top = e.clientY - drag.offY + 'px';
+  const over = cellIndexAt(e.clientX, e.clientY);
+  if (over === drag.over) return;
+  // 前に重ねていたマスを元の位置へ戻す
+  if (drag.over !== drag.from) {
+    const prev = cellEl(drag.over);
+    prev.style.transform = '';
+    prev.classList.remove('drop-target');
   }
+  drag.over = over < 0 ? drag.from : over;
+  if (drag.over !== drag.from) {
+    // 重ねたマスを、持ち上げたマスの位置へ滑らせて入れ替え後を見せる
+    const a = drag.rects[drag.over];
+    const b = drag.rects[drag.from];
+    const target = cellEl(drag.over);
+    target.style.transform = `translate(${b.left - a.left}px, ${b.top - a.top}px)`;
+    target.classList.add('drop-target');
+  }
+}
+
+function onDragEnd(e) {
+  if (!drag || e.pointerId !== drag.pointerId) return;
+  window.removeEventListener('pointermove', onDragMove);
+  window.removeEventListener('pointerup', onDragEnd);
+  window.removeEventListener('pointercancel', onDragEnd);
+  const { from, over, ghost, rects } = drag;
+  // つかんでいたマスを落とす先へ吸い付かせてから確定する
+  const dest = rects[over];
+  ghost.classList.add('dropping');
+  ghost.style.left = dest.left + 'px';
+  ghost.style.top = dest.top + 'px';
+  setTimeout(() => {
+    ghost.remove();
+    drag = null;
+    if (over !== from) {
+      const cells = state.cells;
+      [cells[from], cells[over]] = [cells[over], cells[from]];
+      saveState();
+      selected = over;
+    }
+    renderGrid();
+    updateGuide();
+  }, 160);
 }
 
 // ---------- 位置調整 ----------
