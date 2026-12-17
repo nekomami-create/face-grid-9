@@ -7,11 +7,11 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <title>9マス</title>
+    <title>9人選べ</title>
   </head>
   <body>
     <section id="setup" hidden>
-      <h1>9マス</h1>
+      <h1>9人選べ</h1>
       <p class="lead">9人の名前を1行に1人ずつ入れてください。</p>
       <textarea id="names" rows="9" spellcheck="false"
         placeholder="ジン・ティエン&#10;桃月なしこ&#10;秋元真夏&#10;美雨（ファントムシータ）&#10;平田由香&#10;吉高由里子&#10;吉岡里帆&#10;小松菜奈&#10;立野沙紀"></textarea>
@@ -20,22 +20,38 @@
 
     <section id="main" hidden>
       <header>
-        <h1>9マス</h1>
+        <h1>9人選べ</h1>
         <div class="spacer"></div>
         <button id="edit-names">名前</button>
         <button id="export" class="primary">書き出し</button>
       </header>
       <div id="banner" hidden></div>
       <div id="grid"></div>
-      <p id="hint">マスをタップして選び、下のボタンで画像を集めます。左右にフリックで候補を切り替え。</p>
-      <nav id="toolbar">
-        <button data-act="search">探す</button>
-        <button data-act="paste">貼り付け</button>
-        <button data-act="file">写真から</button>
-        <button data-act="crop">位置調整</button>
-        <button data-act="swap">入れ替え</button>
-        <button data-act="remove">削除</button>
-      </nav>
+      <section id="guide">
+        <div id="guide-head"></div>
+        <ol id="steps">
+          <li data-step="1">
+            <div class="txt"><b>画像を探す</b><span>Google画像検索が別タブで開きます</span></div>
+            <div class="btns"><button data-act="search">探す</button></div>
+          </li>
+          <li data-step="2">
+            <div class="txt"><b>画像を入れる</b><span>画像を長押しして「画像をコピー」、戻って貼り付け。何枚でも入れられます</span></div>
+            <div class="btns"><button data-act="paste">貼り付け</button><button data-act="file">写真から</button></div>
+          </li>
+          <li data-step="3">
+            <div class="txt"><b>1枚選んで合わせる</b><span>マスを左右にフリックして選び、位置と大きさを調整</span></div>
+            <div class="btns"><button data-act="crop">位置調整</button></div>
+          </li>
+          <li data-step="4">
+            <div class="txt"><b id="next-title">次の人へ</b><span id="next-desc"></span></div>
+            <div class="btns"><button data-act="next">次へ</button></div>
+          </li>
+        </ol>
+        <div class="extra">
+          <button data-act="swap">マスを入れ替え</button>
+          <button data-act="remove">この画像を削除</button>
+        </div>
+      </section>
       <input id="file" type="file" accept="image/*" multiple hidden />
     </section>
 

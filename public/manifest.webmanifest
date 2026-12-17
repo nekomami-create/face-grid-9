@@ -1,6 +1,6 @@
 {
-  "name": "9マス",
-  "short_name": "9マス",
+  "name": "9人選べ",
+  "short_name": "9人選べ",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

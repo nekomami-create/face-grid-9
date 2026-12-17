@@ -12,6 +12,9 @@ const images = new Map();
 let selected = -1;
 let mode = null; // 'swap' | 'inbox' | null
 let cropping = -1;
+// ガイド用。探すを押したマスと、位置調整を済ませたマス（名前で覚える）
+const searched = new Set();
+const adjusted = new Set();
 
 // ---------- 保存と読み込み ----------
 
@@ -75,6 +78,13 @@ function showMain() {
   $('#setup').hidden = true;
   $('#main').hidden = false;
   renderGrid();
+  // 最初は、まだ画像がない最初のマスを選んでおく
+  if (selected < 0) {
+    const n = nextEmpty(8);
+    select(n < 0 ? 0 : n);
+  } else {
+    updateGuide();
+  }
 }
 
 function renderGrid() {
@@ -145,6 +155,8 @@ function renderCell(c, i) {
   track.addEventListener(
     'scroll',
     () => {
+      // 位置調整中は候補を切り替えない
+      if (cropping === i) return;
       const w = track.clientWidth;
       if (!w) return;
       const idx = clampIdx(c, Math.round(track.scrollLeft / w));
@@ -172,6 +184,7 @@ function select(i) {
   document.querySelectorAll('#grid .cell').forEach((el) => {
     el.classList.toggle('selected', Number(el.dataset.i) === i);
   });
+  updateGuide();
 }
 
 async function onCellTap(i) {
@@ -184,6 +197,7 @@ async function onCellTap(i) {
       saveState();
       selected = i;
       renderGrid();
+      updateGuide();
     }
     return;
   }
@@ -217,6 +231,7 @@ async function addImages(i, blobs) {
   c.idx = c.ids.length - 1;
   saveState();
   rerenderCell(i);
+  updateGuide();
   toast(`${c.name || 'マス'} に ${added} 枚追加しました`);
 }
 
@@ -279,9 +294,68 @@ $('#file').addEventListener('change', async (e) => {
   if (files.length && selected >= 0) await addImages(selected, files);
 });
 
-// ---------- ツールバー ----------
+// ---------- ガイド ----------
 
-$('#toolbar').addEventListener('click', async (e) => {
+const filled = (c) => c.ids.length > 0;
+
+// 選択中のマスの次から順に、まだ画像がないマスを探す
+function nextEmpty(from) {
+  for (let k = 1; k <= 9; k++) {
+    const j = (from + k) % 9;
+    if (!filled(state.cells[j])) return j;
+  }
+  return -1;
+}
+
+function updateGuide() {
+  const head = $('#guide-head');
+  const steps = [...document.querySelectorAll('#steps li')];
+  const done = state.cells.filter(filled).length;
+  if (selected < 0) {
+    head.textContent = 'マスをタップして選んでください';
+    steps.forEach((li) => li.classList.remove('done', 'current'));
+    return;
+  }
+  const c = state.cells[selected];
+  head.innerHTML = '';
+  const who = document.createElement('b');
+  who.textContent = `${selected + 1}人目　${c.name || '（名前なし）'}`;
+  const count = document.createElement('span');
+  count.textContent = `${done} / 9 人そろった`;
+  head.append(who, count);
+
+  const has = filled(c);
+  const isDone = [
+    has || searched.has(c.name),
+    has,
+    has && adjusted.has(c.name),
+  ];
+  let current;
+  if (cropping >= 0) current = 3;
+  else if (!isDone[0]) current = 1;
+  else if (!isDone[1]) current = 2;
+  else if (!isDone[2]) current = 3;
+  else current = 4;
+  steps.forEach((li, k) => {
+    li.classList.toggle('done', k < 3 && isDone[k] && current !== k + 1);
+    li.classList.toggle('current', current === k + 1);
+  });
+
+  const n = nextEmpty(selected);
+  const nextBtn = $('#steps [data-act="next"]');
+  if (n < 0) {
+    $('#next-title').textContent = '書き出す';
+    $('#next-desc').textContent = '9人そろいました。1枚の画像にまとめます';
+    nextBtn.textContent = '書き出し';
+  } else {
+    $('#next-title').textContent = '次の人へ';
+    $('#next-desc').textContent = `次は ${state.cells[n].name || `${n + 1}番目のマス`}`;
+    nextBtn.textContent = '次へ';
+  }
+  $('#steps [data-act="crop"]').textContent = cropping >= 0 ? '完了' : '位置調整';
+}
+
+$('#guide').addEventListener('click', async (e) => {
   const act = e.target.closest('button')?.dataset.act;
   if (!act) return;
   if (act === 'crop' && cropping >= 0) return endCrop();
@@ -293,6 +367,8 @@ $('#toolbar').addEventListener('click', async (e) => {
       if (!c.name) return toast('このマスには名前がありません');
       const q = encodeURIComponent(c.name);
       window.open(`https://www.google.com/search?tbm=isch&q=${q}`, '_blank');
+      searched.add(c.name);
+      updateGuide();
       break;
     }
     case 'paste':
@@ -304,6 +380,14 @@ $('#toolbar').addEventListener('click', async (e) => {
     case 'crop':
       startCrop(i);
       break;
+    case 'next': {
+      endCrop();
+      const n = nextEmpty(i);
+      if (n < 0) return openExport();
+      select(n);
+      cellEl(n).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      break;
+    }
     case 'swap':
       setMode('swap');
       break;
@@ -317,6 +401,7 @@ $('#toolbar').addEventListener('click', async (e) => {
       c.idx = clampIdx(c, c.idx);
       saveState();
       rerenderCell(i);
+      updateGuide();
       break;
     }
   }
@@ -339,8 +424,46 @@ function startCrop(i) {
   setMode(null);
   cropping = i;
   cellEl(i).classList.add('cropping');
-  $('#toolbar [data-act="crop"]').textContent = '完了';
-  showBanner('ドラッグで移動、ピンチかホイールで拡大', [['完了', endCrop]]);
+  const zoom = document.createElement('div');
+  zoom.className = 'zoom';
+  const range = document.createElement('input');
+  range.type = 'range';
+  range.id = 'zoom';
+  range.min = '1';
+  range.max = String(MAX_ZOOM);
+  range.step = '0.01';
+  range.value = String(images.get(c.ids[c.idx]).z);
+  range.setAttribute('aria-label', '拡大率');
+  range.addEventListener('input', () => setZoom(i, Number(range.value)));
+  const small = document.createElement('span');
+  small.textContent = '縮小';
+  const big = document.createElement('span');
+  big.textContent = '拡大';
+  zoom.append(small, range, big);
+  showBanner('ドラッグで移動。大きさはスライダーかピンチで', [['完了', endCrop]], zoom);
+  updateGuide();
+}
+
+const MAX_ZOOM = 6;
+
+// 拡大率と位置を変えて、マスの表示とスライダーをそろえる
+function moveImage(i, z, ox, oy) {
+  const c = state.cells[i];
+  const rec = images.get(c.ids[c.idx]);
+  const p = place(rec, z, ox, oy);
+  rec.z = z;
+  rec.ox = p.ox;
+  rec.oy = p.oy;
+  const img = cellEl(i)?.querySelectorAll('.slide img')[c.idx];
+  if (img) applyPlace(img, rec);
+  const range = $('#zoom');
+  if (range && Number(range.value) !== z) range.value = String(z);
+}
+
+function setZoom(i, z) {
+  const c = state.cells[i];
+  const rec = images.get(c.ids[c.idx]);
+  moveImage(i, Math.max(1, Math.min(MAX_ZOOM, z)), rec.ox, rec.oy);
 }
 
 function endCrop() {
@@ -349,11 +472,12 @@ function endCrop() {
   const c = state.cells[i];
   cropping = -1;
   cellEl(i)?.classList.remove('cropping');
-  $('#toolbar [data-act="crop"]').textContent = '位置調整';
   hideBanner();
   saveImage(c.ids[c.idx]);
+  adjusted.add(c.name);
   // 位置調整中にずれたスクロール位置を戻す
   rerenderCell(i);
+  updateGuide();
 }
 
 function attachCropHandlers(el, i) {
@@ -368,14 +492,7 @@ function attachCropHandlers(el, i) {
     const { rec } = current();
     base = { pts: new Map(pts), z: rec.z, ox: rec.ox, oy: rec.oy };
   };
-  const apply = (z, ox, oy) => {
-    const { rec, img } = current();
-    const p = place(rec, z, ox, oy);
-    rec.z = z;
-    rec.ox = p.ox;
-    rec.oy = p.oy;
-    applyPlace(img, rec);
-  };
+  const apply = (z, ox, oy) => moveImage(i, z, ox, oy);
 
   el.addEventListener('pointerdown', (e) => {
     if (cropping !== i) return;
@@ -399,7 +516,7 @@ function attachCropHandlers(el, i) {
     let z = base.z;
     if (now.length >= 2) {
       const d = (a) => Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
-      z = Math.max(1, Math.min(6, (base.z * d(now)) / Math.max(1, d(was))));
+      z = Math.max(1, Math.min(MAX_ZOOM, (base.z * d(now)) / Math.max(1, d(was))));
     }
     apply(z, base.ox + (m1.x - m0.x) / size, base.oy + (m1.y - m0.y) / size);
   });
@@ -414,8 +531,7 @@ function attachCropHandlers(el, i) {
     (e) => {
       if (cropping !== i) return;
       e.preventDefault();
-      const { rec } = current();
-      apply(Math.max(1, Math.min(6, rec.z * Math.exp(-e.deltaY * 0.002))), rec.ox, rec.oy);
+      setZoom(i, current().rec.z * Math.exp(-e.deltaY * 0.002));
     },
     { passive: false },
   );
@@ -509,15 +625,16 @@ async function refreshExport() {
   const prev = $('#export-preview');
   if (prev.src) URL.revokeObjectURL(prev.src);
   prev.src = URL.createObjectURL(exportBlob);
-  const file = new File([exportBlob], '9masu.png', { type: 'image/png' });
+  const file = new File([exportBlob], '9ninerabe.png', { type: 'image/png' });
   $('#share').hidden = !navigator.canShare?.({ files: [file] });
 }
 
-$('#export').addEventListener('click', async () => {
+async function openExport() {
   endCrop();
   await refreshExport();
   $('#export-dialog').showModal();
-});
+}
+$('#export').addEventListener('click', openExport);
 $('#show-names').addEventListener('change', async (e) => {
   state.showNames = e.target.checked;
   saveState();
@@ -526,12 +643,12 @@ $('#show-names').addEventListener('change', async (e) => {
 $('#dl').addEventListener('click', () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(exportBlob);
-  a.download = '9masu.png';
+  a.download = '9ninerabe.png';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 $('#share').addEventListener('click', async () => {
-  const file = new File([exportBlob], '9masu.png', { type: 'image/png' });
+  const file = new File([exportBlob], '9ninerabe.png', { type: 'image/png' });
   try {
     await navigator.share({ files: [file] });
   } catch {
@@ -542,12 +659,13 @@ $('#close-export').addEventListener('click', () => $('#export-dialog').close());
 
 // ---------- バナーとトースト ----------
 
-function showBanner(text, buttons = []) {
+function showBanner(text, buttons = [], extra = null) {
   const b = $('#banner');
   b.replaceChildren();
   const span = document.createElement('span');
   span.textContent = text;
   b.append(span);
+  if (extra) b.append(extra);
   for (const [label, fn] of buttons) {
     const btn = document.createElement('button');
     btn.textContent = label;
@@ -571,6 +689,15 @@ function toast(msg) {
 }
 
 // ---------- 起動 ----------
+
+// 画面の回転などでマスの幅が変わったら、表示中の候補の位置に戻す
+window.addEventListener('resize', () => {
+  document.querySelectorAll('#grid .cell').forEach((el) => {
+    const c = state.cells[Number(el.dataset.i)];
+    const track = el.querySelector('.track');
+    track.scrollLeft = c.idx * track.clientWidth;
+  });
+});
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});

@@ -150,17 +150,63 @@ header .spacer { flex: 1; }
 /* 位置調整中はスクロールを止めて指の操作を全部受ける */
 .cell.cropping { touch-action: none; outline: 3px dashed #ffd23f; outline-offset: -3px; }
 .cell.cropping::after { border-color: #ffd23f; border-style: dashed; }
-.cell.cropping .track { overflow: hidden; }
+.cell.cropping .track { touch-action: none; }
 .cell.cropping .label { display: none; }
 
-#hint { color: #888; font-size: 12px; margin: 8px 2px; }
-
-#toolbar {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+/* 手順ガイド */
+#guide { margin-top: 10px; }
+#guide-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 2px 8px;
+  font-size: 15px;
 }
-#toolbar button { padding: 12px 4px; }
+#guide-head span { color: #999; font-size: 12px; white-space: nowrap; }
+
+#steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 6px; }
+#steps li {
+  counter-increment: step;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid #2c2c2c;
+  border-radius: 10px;
+  background: #181818;
+  opacity: 0.55;
+  transition: opacity 0.2s, border-color 0.2s, background 0.2s;
+}
+#steps li::before {
+  content: counter(step);
+  flex: 0 0 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #333;
+  font-size: 13px;
+  font-weight: 700;
+}
+#steps li.current { opacity: 1; border-color: #e94b6a; background: #2a1a20; }
+#steps li.current::before { background: #e94b6a; color: #fff; }
+#steps li.current button { background: #e94b6a; border-color: #e94b6a; color: #fff; }
+#steps li.done { opacity: 0.8; }
+#steps li.done::before { content: '✓'; background: #2f6b45; color: #fff; }
+#steps .txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+#steps .txt b { font-size: 14px; }
+#steps .txt span { font-size: 11px; color: #aaa; line-height: 1.4; }
+#steps .btns { display: flex; flex-direction: column; gap: 4px; }
+#steps .btns button { min-width: 84px; padding: 9px 10px; }
+
+#guide .extra { display: flex; gap: 6px; margin-top: 8px; }
+#guide .extra button { flex: 1; font-size: 12px; padding: 8px; color: #aaa; background: transparent; }
+
+/* 位置調整のスライダー */
+#banner { flex-wrap: wrap; }
+#banner .zoom { order: 3; flex: 1 0 100%; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #ccc; }
+#zoom { flex: 1; accent-color: #ffd23f; height: 28px; }
 
 /* 書き出し */
 dialog {
