@@ -11,7 +11,11 @@
   </head>
   <body>
     <section id="setup" hidden>
-      <h1>9人選べ</h1>
+      <header>
+        <h1>9人選べ</h1>
+        <div class="spacer"></div>
+        <button class="qr-open" aria-label="このアプリのQRコードを表示">QR</button>
+      </header>
       <p class="lead">選ぶ9人の名前を入れてください。改行区切りのリストを1つ目の枠に貼り付けると、まとめて入ります。</p>
       <ol id="name-list"></ol>
       <button id="start" class="primary">グリッドを作る</button>
@@ -21,6 +25,7 @@
       <header>
         <h1>9人選べ</h1>
         <div class="spacer"></div>
+        <button class="qr-open" aria-label="このアプリのQRコードを表示">QR</button>
         <button id="edit-names">メンバーを入れ替える</button>
       </header>
       <div id="banner" hidden></div>
@@ -52,6 +57,16 @@
       </section>
       <input id="file" type="file" accept="image/*" multiple hidden />
     </section>
+
+    <dialog id="qr-dialog">
+      <p class="qr-title">スマホのカメラで読み取ると、このアプリが開きます</p>
+      <img id="qr-image" alt="このアプリのURLのQRコード" />
+      <p id="qr-url"></p>
+      <div class="row">
+        <button id="qr-copy">URLをコピー</button>
+        <button id="qr-close" class="primary">閉じる</button>
+      </div>
+    </dialog>
 
     <dialog id="export-dialog">
       <img id="export-preview" alt="書き出しプレビュー" />

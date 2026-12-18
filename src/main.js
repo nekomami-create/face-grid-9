@@ -1,6 +1,7 @@
 import './style.css';
 import * as db from './db.js';
 import { normalize, place } from './image.js';
+import QRCode from 'qrcode';
 
 const $ = (s) => document.querySelector(s);
 
@@ -932,6 +933,38 @@ $('#share').addEventListener('click', async () => {
 });
 $('#close-export').addEventListener('click', () => $('#export-dialog').close());
 
+// ---------- アクセス先の QR コード ----------
+
+// 共有で受け取ったときの ?shared などは付けず、アプリの入口の URL にする
+const appUrl = () => location.origin + location.pathname;
+
+document.querySelectorAll('.qr-open').forEach((btn) =>
+  btn.addEventListener('click', async () => {
+    const url = appUrl();
+    $('#qr-image').src = await QRCode.toDataURL(url, {
+      width: 480,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#111111', light: '#ffffff' },
+    });
+    $('#qr-url').textContent = url;
+    $('#qr-dialog').showModal();
+  }),
+);
+$('#qr-copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(appUrl());
+    toast('URLをコピーしました');
+  } catch {
+    toast('コピーできませんでした');
+  }
+});
+$('#qr-close').addEventListener('click', () => $('#qr-dialog').close());
+// 外側をタップしても閉じる
+$('#qr-dialog').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) e.currentTarget.close();
+});
+
 // ---------- バナーとトースト ----------
 
 function showBanner(text, buttons = [], extra = null) {
@@ -958,8 +991,8 @@ let toastTimer;
 function toast(msg) {
   const t = $('#toast');
   // 書き出し画面を開いているときは、その上に出す
-  const dialog = $('#export-dialog');
-  (dialog.open ? dialog : document.body).append(t);
+  const dialog = [...document.querySelectorAll('dialog')].find((d) => d.open);
+  (dialog ?? document.body).append(t);
   t.textContent = msg;
   t.hidden = false;
   clearTimeout(toastTimer);
